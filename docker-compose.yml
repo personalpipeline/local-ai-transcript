@@ -1,0 +1,59 @@
+services:
+  worker-transcribe:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: local-ai-worker
+    restart: on-failure
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL
+      - JOB_QUEUE_NAME
+      - RECORDINGS_TABLE
+      - TRANSCRIPTS_TABLE
+      - MAX_RETRIES
+      - RETRY_BACKOFF_SECONDS
+      - MODEL_NAME
+      - LOG_LEVEL
+      - DATA_DIR
+      - POLL_INTERVAL
+      - OLLAMA_URL
+      - UPLOAD_PORT
+      - CALLBACK_URL
+    network_mode: "service:tailscale"
+    volumes:
+      - ./worker/data:/app/data:rw
+    depends_on:
+      - tailscale
+    healthcheck:
+      test: ["CMD-SHELL", "python -m app.main --healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: local-ai-tailscale
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - TS_AUTHKEY=${TAILSCALE_AUTHKEY}
+      - TS_HOSTNAME=${TAILSCALE_HOSTNAME}
+      - TS_STATE_DIR=/tailscale
+    volumes:
+      - tailscale-state:/tailscale
+    networks:
+      - worker_net
+
+networks:
+  worker_net:
+    driver: bridge
+
+volumes:
+  tailscale-state:
